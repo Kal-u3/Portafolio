@@ -1,0 +1,699 @@
+import React, { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import {
+  Eye, Activity, Heart, Star, Brain, MessageSquare, Users, User,
+  Hexagon, Layers, Link as LinkIcon, ArrowLeft, Square, Triangle, Maximize2, X, Search, Zap, Crosshair, Map as MapIcon, Compass, Target as TargetIcon
+} from 'lucide-react';
+import { NeuromotorVisualizer, GestaltVisualizer, CognitiveNetworkVisualizer, DefaultVisualizer, ExecutiveNoiseVisualizer, ProjectiveInkVisualizer } from './components/Visualizers';
+import { NormativeMarker } from './components/NormativeMarker';
+
+// ============================================================================
+// CONFIGURACIÓN VISUAL Y DE ÁREAS
+// ============================================================================
+
+const PALETTE = {
+  copper: "text-[#c28b62]",
+  copperBg: "bg-[#c28b62]/10",
+  copperBorder: "border-[#c28b62]/30",
+  ivory: "text-[#f4ecd8]",
+  muted: "text-[#8b949e]",
+};
+
+const DOMAINS: Record<string, any> = {
+  percepcion: { label: "Percepción Visual", icon: Eye, color: PALETTE.copper },
+  motricidad: { label: "Motricidad", icon: Activity, color: "text-emerald-600" },
+  emocional: { label: "Regulación Emocional", icon: Heart, color: "text-rose-700/80" },
+  atencion: { label: "Atención", icon: Star, color: "text-amber-500" },
+  cognitivo: { label: "Cognitivo", icon: Brain, color: "text-blue-500" },
+  lenguaje: { label: "Lenguaje", icon: MessageSquare, color: "text-indigo-400" },
+  social: { label: "Social", icon: Users, color: "text-violet-500" },
+  corporal: { label: "Esquema Corporal", icon: User, color: "text-teal-500" }
+};
+
+// ============================================================================
+// PAPERCRAFT SVG ENGINE
+// ============================================================================
+
+const AvatarChild = ({ gender }: { gender: 'male' | 'female' }) => {
+  const isGirl = gender === 'female';
+  return (
+    <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-md">
+      <defs>
+        <clipPath id="avatar-clip">
+          <circle cx="50" cy="50" r="48" />
+        </clipPath>
+      </defs>
+      
+      <circle cx="50" cy="50" r="48" fill="rgba(255,255,255,0.02)" />
+      
+      <g clipPath="url(#avatar-clip)">
+        {isGirl ? (
+          <g transform="translate(0, 15)">
+            {/* Back Hair */}
+            <circle cx="50" cy="35" r="28" fill="#3B2A1E" />
+            <circle cx="22" cy="40" r="14" fill="#3B2A1E" />
+            <circle cx="78" cy="40" r="14" fill="#3B2A1E" />
+            
+            {/* Shoulders & Dress */}
+            <path d="M 20 85 C 20 55 80 55 80 85 Z" fill="#E27373" />
+            <path d="M 20 85 C 30 65 70 65 80 85 Z" fill="#D35F5F" />
+            
+            {/* Neck */}
+            <rect x="42" y="50" width="16" height="20" fill="#E2A676" />
+            
+            {/* Head */}
+            <circle cx="50" cy="38" r="22" fill="#F0C9A8" />
+            
+            {/* Face details */}
+            <circle cx="41" cy="40" r="2.5" fill="#241B1B" />
+            <circle cx="59" cy="40" r="2.5" fill="#241B1B" />
+            <path d="M 46 48 Q 50 52 54 48" fill="none" stroke="#D35F5F" strokeWidth="2" strokeLinecap="round" />
+            <circle cx="37" cy="44" r="5" fill="#E27373" opacity="0.3" />
+            <circle cx="63" cy="44" r="5" fill="#E27373" opacity="0.3" />
+            
+            {/* Bangs */}
+            <path d="M 28 36 C 28 8 72 8 72 36 C 65 24 50 20 35 24 Q 30 30 28 36 Z" fill="#241B1B" />
+            <path d="M 40 18 Q 50 26 60 18 Q 50 15 40 18 Z" fill="#3B2A1E" />
+          </g>
+        ) : (
+          <g transform="translate(0, 15)">
+            {/* Shoulders & Shirt */}
+            <path d="M 15 85 C 15 55 85 55 85 85 Z" fill="#4A90E2" />
+            <path d="M 30 85 L 50 65 L 70 85 Z" fill="#3A7BC2" />
+            
+            {/* Neck */}
+            <rect x="42" y="50" width="16" height="20" fill="#E2A676" />
+            
+            {/* Head */}
+            <circle cx="50" cy="38" r="22" fill="#F0C9A8" />
+            
+            {/* Ears */}
+            <circle cx="26" cy="40" r="5" fill="#E2A676" />
+            <circle cx="74" cy="40" r="5" fill="#E2A676" />
+            
+            {/* Face details */}
+            <circle cx="41" cy="40" r="2.5" fill="#241B1B" />
+            <circle cx="59" cy="40" r="2.5" fill="#241B1B" />
+            <path d="M 45 49 Q 50 53 55 49" fill="none" stroke="#D35F5F" strokeWidth="2" strokeLinecap="round" />
+            <circle cx="37" cy="44" r="4" fill="#E27373" opacity="0.3" />
+            <circle cx="63" cy="44" r="4" fill="#E27373" opacity="0.3" />
+            
+            {/* Bangs / Top Hair */}
+            <path d="M 28 35 C 24 8 36 6 50 6 C 64 6 76 8 72 35 C 65 24 55 26 48 20 C 43 25 35 22 28 35 Z" fill="#3B2A1E" />
+          </g>
+        )}
+      </g>
+    </svg>
+  );
+};
+
+// ============================================================================
+// Tipos y Estructuras de Datos
+// ============================================================================
+
+type Trait = { label: string; value: string; type: 'positive' | 'warning' | 'neutral'; description?: string };
+type Metric = { l: string; v: number; e: number };
+type EvidenceContent = { header: string; sections: { title: string; text: string; }[] };
+type Evidence = { id: string; title: string; type: string; thumb: string; pdfUrl?: string; content?: EvidenceContent };
+type ClinicalFindings = {
+  mainFinding: string;
+  interpretation: string;
+  functionalImpact: string;
+  recommendation: string;
+  observedBehavior: string;
+};
+
+type ClinicalArea = { label?: string; icon?: React.ElementType; color?: string; score: number; metrics: Metric[]; findings: ClinicalFindings; evidences?: Evidence[] };
+type Evaluation = { testId: string; testName: string; visualMode: 'gestalt' | 'wisc' | 'vayer' | 'human_figure' | 'conners' | 'tepsi' | 'frostig'; icon: React.ElementType; description: string; areas: Record<string, ClinicalArea> };
+type ClinicalProfile = { id: string; name: string; age: string; gender: 'male' | 'female'; avatarStyle: string; traits: Trait[]; summary: string; evaluations: Evaluation[] };
+
+// ============================================================================
+// BASE DE DATOS CLÍNICA (PORTAFOLIO)
+// ============================================================================
+
+const CLINICAL_DB: ClinicalProfile[] = [
+  {
+    id: "EXP-2026-103A",
+    name: "Andrea Pérez M.",
+    age: "9 años, 7 meses",
+    gender: "female",
+    avatarStyle: "bg-gradient-to-br from-[#1C3B8B] via-[#DF1C24] to-[#F1B112]",
+    traits: [
+      { label: "Visomotor", value: "Normativo", type: "positive", description: "El desarrollo de la coordinación ojo-mano y copia de formas geométricas está dentro del promedio esperado para su edad." },
+      { label: "Impulsividad", value: "Compensada", type: "neutral", description: "Se observan tendencias impulsivas inicialmente, que la paciente logra regular activamente empleando esfuerzo cognitivo a lo largo de la tarea." }
+    ],
+    summary: "Desarrollo visomotor normativo. Rasgos de impulsividad regulados mediante control cognitivo y atención sostenida.",
+    evaluations: [
+      {
+        testId: "bender",
+        testName: "Test Gestáltico de Bender",
+        visualMode: "gestalt",
+        icon: Eye,
+        description: "Evaluación de la maduración visomotora y perceptiva.",
+        areas: {
+          integracion: {
+            label: "Integración Visomotora", icon: Eye, score: 75,
+            metrics: [{ l: "Precisión", v: 70, e: 100 }, { l: "Velocidad", v: 80, e: 100 }],
+            findings: { mainFinding: "Madurez visual", interpretation: "Adecuada", functionalImpact: "Normal", recommendation: "Ninguna", observedBehavior: "Atenta" }
+          },
+          percepcion: {
+            label: "Organización Perceptual", icon: Square, score: 80,
+            metrics: [{ l: "Rotación", v: 85, e: 100 }, { l: "Distorsión", v: 90, e: 100 }],
+            findings: { mainFinding: "Buen reconocimiento", interpretation: "Adecuada", functionalImpact: "Normal", recommendation: "Ninguna", observedBehavior: "Colaboradora" }
+          },
+          coordinacion: {
+            label: "Coordinación Visual", icon: Triangle, score: 85,
+            metrics: [{ l: "Trazos", v: 80, e: 100 }, { l: "Dirección", v: 90, e: 100 }],
+            findings: { mainFinding: "Trazos firmes", interpretation: "Adecuada", functionalImpact: "Normal", recommendation: "Ninguna", observedBehavior: "Tranquila" }
+          },
+          maduracion: {
+            label: "Maduración Neurológica", icon: Heart, score: 70,
+            metrics: [{ l: "Edad equivalente", v: 75, e: 100 }, { l: "Desarrollo", v: 70, e: 100 }],
+            findings: { mainFinding: "Desarrollo esperado", interpretation: "Adecuada", functionalImpact: "Normal", recommendation: "Ninguna", observedBehavior: "Persistente" }
+          },
+          control: {
+            label: "Control Motor", icon: Activity, score: 65,
+            metrics: [{ l: "Estabilidad", v: 60, e: 100 }, { l: "Presión", v: 70, e: 100 }],
+            findings: { mainFinding: "Presión estable", interpretation: "Adecuada", functionalImpact: "Normal", recommendation: "Ninguna", observedBehavior: "Tranquila" }
+          }
+        } },
+      {
+        testId: "pierrevayer",
+        testName: "Test de Pierre Vayer",
+        visualMode: 'vayer', 
+        icon: User,
+        description: "Exploración cualitativa y cuantitativa de conductas neuromotrices básicas.",
+        areas: {
+          motricidad: { 
+            ...DOMAINS.motricidad, score: 95, 
+            metrics: [{ l: "Control corporal", v: 90, e: 80 }, { l: "Copia compleja", v: 100, e: 80 }],
+            findings: {
+              mainFinding: "Rendimiento observado",
+              interpretation: "Logra adecuadamente actividades esperadas para 6-7 y 8-9 años. Muestra excelente control segmentario.",
+              functionalImpact: "Impacto en actividades diarias y escolares.",
+              recommendation: "Ejercicios terapéuticos específicos.",
+              observedBehavior: "La conducta del paciente fue adecuada frente al estímulo, " + "Coordinación dinámica y estática." + " reportado."
+            }, 
+          },
+          percepcion: { 
+            ...DOMAINS.percepcion, score: 92, 
+            metrics: [{ l: "Ubicación espacial", v: 100, e: 80 }, { l: "Derecha/Izquierda", v: 85, e: 85 }],
+            findings: {
+              mainFinding: "Rendimiento observado",
+              interpretation: "Sobresaliente organización visoespacial. Se ubica correctamente y maneja conceptos de derecha/izquierda.",
+              functionalImpact: "Impacto en actividades diarias y escolares.",
+              recommendation: "Ejercicios terapéuticos específicos.",
+              observedBehavior: "La conducta del paciente fue adecuada frente al estímulo, " + "Estructuración espacial y visoespacial." + " reportado."
+            }, 
+            evidences: [
+              { 
+                id: "DOC-VAYER-APA", 
+                title: "Reporte Pierre Vayer", 
+                type: "pdf", 
+                thumb: "https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&q=80&w=300&h=200",
+                pdfUrl: "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf",
+              }
+            ] 
+          },
+          cognitivo: { 
+            ...DOMAINS.cognitivo, score: 88, 
+            metrics: [{ l: "Sigue ritmos", v: 90, e: 80 }, { l: "Secuencias", v: 85, e: 85 }],
+            findings: {
+              mainFinding: "Rendimiento observado",
+              interpretation: "Sigue ritmos simples adecuadamente. Leve y esperado esfuerzo en secuencias temporales complejas.",
+              functionalImpact: "Impacto en actividades diarias y escolares.",
+              recommendation: "Ejercicios terapéuticos específicos.",
+              observedBehavior: "La conducta del paciente fue adecuada frente al estímulo, " + "Secuenciación temporal y organización cognitiva." + " reportado."
+            }, 
+          }
+        }
+      }
+    ]
+  },
+  {
+    id: "EXP-2026-0228D",
+    name: "Dominick Ayala A.",
+    age: "5 años, 8 meses",
+    gender: "male",
+    avatarStyle: "bg-gradient-to-br from-[#0f172a,] to-[#1e293b]",
+    traits: [
+      { label: "Motricidad", value: "Excelente", type: "positive", description: "Puntaje máximo en pruebas de control postural, equilibrio estático y dinámico, mostrando destreza física excepcional." },
+      { label: "Autocuidado", value: "Dep. Parcial", type: "warning", description: "Reconoce partes de la rutina de orden, pero a nivel autocuidado aún requiere asistencia de adultos para rutinas básicas como vestirse, a pesar de tener la capacidad motriz." },
+      { label: "Socialización", value: "Pasiva", type: "neutral", description: "Muestra tendencia a ser dirigido por otros en el juego libre con pares, asumiendo un rol secundario sin proponer iniciativas o reglas." }
+    ],
+    summary: "Desarrollo psicomotor global normal (T=59). Rendimiento muy superior en motricidad y coordinación, requiere fomento en autonomía y asertividad social.",
+    evaluations: [
+      {
+        testId: "tepsi",
+        testName: "Test TEPSI (2-5 años)",
+        visualMode: 'gestalt', 
+        icon: Activity,
+        description: "Tamizaje del desarrollo psicomotor en tres áreas fundamentales: Coordinación, Lenguaje y Motricidad.",
+        areas: {
+          motricidad: { 
+            ...DOMAINS.motricidad, score: 100, 
+            metrics: [{ l: "Control Postural", v: 100, e: 80 }, { l: "Equilibrio", v: 100, e: 80 }],
+            findings: {
+              mainFinding: "Rendimiento observado",
+              interpretation: "Puntaje perfecto (12/12). Abordó la prueba de manera ágil. Logró saltar, caminar en puntas/talones y equilibrarse sin apoyo superando el nivel esperado.",
+              functionalImpact: "Impacto en actividades diarias y escolares.",
+              recommendation: "Ejercicios terapéuticos específicos.",
+              observedBehavior: "La conducta del paciente fue adecuada frente al estímulo, " + "Motricidad gruesa, equilibrio y control corporal." + " reportado."
+            }, 
+          },
+          coordinacion: { 
+            label: "Coordinación Fina", icon: Layers, color: "text-orange-400",
+            score: 94, 
+            metrics: [{ l: "Grafomotricidad", v: 95, e: 80 }, { l: "Manipulación", v: 90, e: 80 }],
+            findings: {
+              mainFinding: "Rendimiento observado",
+              interpretation: "Rendimiento superior (15/16). Manejo fluido de material y gran exactitud copiando figuras. Único fallo: dibujar 9 o más partes de una figura humana.",
+              functionalImpact: "Impacto en actividades diarias y escolares.",
+              recommendation: "Ejercicios terapéuticos específicos.",
+              observedBehavior: "La conducta del paciente fue adecuada frente al estímulo, " + "Motricidad fina, manipulación y grafomotricidad." + " reportado."
+            }, 
+            evidences: [
+              { 
+                id: "DOC-TEPSI-FINAL", 
+                title: "Reporte Clínico TEPSI", 
+                type: "pdf", 
+                thumb: "https://images.unsplash.com/photo-1544383835-bda2bc66a55d?auto=format&fit=crop&q=80&w=300&h=200",
+                pdfUrl: "/Reporte_TEPSI_Dominick.pdf"
+              }
+            ] 
+          },
+          lenguaje: { 
+            ...DOMAINS.lenguaje, score: 83, 
+            metrics: [{ l: "Comprensión", v: 85, e: 80 }, { l: "Expresión", v: 80, e: 80 }],
+            findings: {
+              mainFinding: "Rendimiento observado",
+              interpretation: "Descenso relativo (20/24). Comprendió consignas sin repeticiones pero falló en: razonar analogías opuestas, reconocer absurdos, secuencias temporales abstractas y definir palabras.",
+              functionalImpact: "Impacto en actividades diarias y escolares.",
+              recommendation: "Ejercicios terapéuticos específicos.",
+              observedBehavior: "La conducta del paciente fue adecuada frente al estímulo, " + "Lenguaje comprensivo y expresivo." + " reportado."
+            }, 
+          }
+        }
+      }
+    ]
+  }
+];
+
+// ============================================================================
+// COMPONENTES UI COMPARTIDOS
+// ============================================================================
+
+// ============================================================================
+// VISTA: SELECCIÓN DE COHORTE (ROSTER TIPO RPG)
+// ============================================================================
+
+const HomeView: React.FC<{ onSelectPatient: (p: ClinicalProfile) => void }> = ({ onSelectPatient }) => {
+  return (
+    <motion.div 
+      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+      className="min-h-screen bg-[#0d1117] flex flex-col items-center p-8 lg:p-16 relative overflow-hidden"
+    >
+      <div className="fixed inset-0 pointer-events-none">
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[500px] bg-[#c28b62]/5 rounded-full blur-[120px]"></div>
+      </div>
+
+      <header className="w-full max-w-6xl text-center mb-16 relative z-10">
+        <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="text-[#c28b62] text-xs font-sans uppercase tracking-[0.3em] mb-4">Atlas Interactivo del Desarrollo</motion.p>
+        <motion.h1 initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="text-4xl lg:text-5xl font-serif text-[#f4ecd8] tracking-wide font-light">Perfiles de Desarrollo</motion.h1>
+        <div className="w-24 h-[1px] bg-gradient-to-r from-transparent via-[#c28b62]/50 to-transparent mx-auto mt-6"></div>
+      </header>
+
+      <div className="w-full max-w-6xl grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 relative z-10">
+        {CLINICAL_DB.map((patient, idx) => (
+          <motion.button 
+            key={patient.id}
+            initial={{ opacity: 0, y: 30 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: idx * 0.15, duration: 0.6 }}
+            onClick={() => onSelectPatient(patient)}
+            className="group relative text-left bg-[#161b22]/60 backdrop-blur-xl border border-white/10 hover:border-[#c28b62]/50 hover:bg-[#1c222b]/80 rounded-2xl p-7 transition-all duration-500 hover:shadow-[0_8px_30px_rgba(0,0,0,0.5)] hover:-translate-y-1.5 overflow-hidden ring-1 ring-white/5"
+          >
+            {/* Background Decorative Elements */}
+            <div className="absolute inset-0 bg-gradient-to-br from-white/[0.02] to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
+            <div className="absolute -top-6 -right-6 text-[#c28b62] opacity-[0.03] group-hover:opacity-[0.08] transition-all duration-700 group-hover:scale-110 group-hover:-rotate-6">
+              <LinkIcon size={140} strokeWidth={1} />
+            </div>
+            
+            <div className="flex items-center gap-5 mb-5 relative z-10">
+              <div className={`w-16 h-16 rounded-full flex items-center justify-center border-2 border-white/10 ${patient.avatarStyle} shadow-xl ring-2 ring-black/50`}>
+                <div className="w-11 h-11 -ml-1 mr-[-5px] overflow-hidden opacity-90 drop-shadow-2xl">
+                  <AvatarChild gender={patient.gender} />
+                </div>
+              </div>
+              <div className="flex-1">
+                <h2 className="text-[22px] font-serif text-[#f4ecd8] tracking-wide mb-1 leading-tight group-hover:text-white transition-colors">{patient.name}</h2>
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-mono tracking-widest text-[#8b949e] opacity-80 uppercase">{patient.id}</span>
+                  <span className="w-1 h-1 rounded-full bg-white/20"></span>
+                  <span className="text-[10px] font-mono tracking-widest text-[#8b949e] opacity-80 uppercase">{patient.age}</span>
+                </div>
+              </div>
+            </div>
+
+            <p className="text-[14px] text-[#A0ABC0] font-sans leading-relaxed mb-6 h-[4.5rem] overflow-hidden italic relative z-10 font-light group-hover:text-[#cbd5e1] transition-colors">
+              "{patient.summary}"
+            </p>
+
+            <div className="border-t border-white/10 pt-5 relative z-10">
+              <p className="text-[10px] uppercase tracking-[0.2em] text-[#c28b62] font-semibold mb-3">Módulos de Evaluación</p>
+              <div className="flex gap-2 flex-wrap">
+                {patient.evaluations.map((evalData, i) => {
+                  const EvalIcon = evalData.icon || Hexagon;
+                  return (
+                    <span key={i} className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-black/50 border border-white/5 text-[11px] font-medium text-[#e2e8f0] shadow-inner group-hover:bg-[#0d1117]/80 group-hover:border-white/10 transition-all duration-300 hover:scale-105">
+                      <EvalIcon size={12} className="text-[#c28b62]" strokeWidth={2.5} />
+                      {evalData.testName}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          </motion.button>
+        ))}
+      </div>
+    </motion.div>
+  );
+};
+
+// ============================================================================
+// VISTA: PERFIL CLÍNICO (CHARACTER SHEET RESPONSIVA)
+// ============================================================================
+
+const TraitItem: React.FC<{ trait: Trait }> = ({ trait }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <div 
+      className="flex flex-col bg-[#161b22]/30 rounded border border-white/5 cursor-pointer hover:border-white/20 transition-colors overflow-hidden"
+      onClick={() => setIsOpen(!isOpen)}
+    >
+      <div className="flex justify-between items-center text-xs p-2">
+        <span className="text-[#8b949e] uppercase tracking-wider text-[10px]">{trait.label}</span>
+        <span className={`font-medium ${trait.type === 'warning' ? 'text-rose-400' : trait.type === 'positive' ? 'text-emerald-400' : 'text-[#c28b62]'}`}>
+          {trait.value}
+        </span>
+      </div>
+      <AnimatePresence>
+        {isOpen && trait.description && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            className="px-2 pb-2 text-[10px] text-slate-400 leading-relaxed border-t border-white/5 pt-1.5"
+          >
+            {trait.description}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+};
+
+const ProfileView: React.FC<{ patient: ClinicalProfile, onBack: () => void }> = ({ patient, onBack }) => {
+  const [activeTestIdx, setActiveTestIdx] = useState(0);
+  const [activeAreaKey, setActiveAreaKey] = useState<string | null>(null);
+  const [evidence, setEvidence] = useState<Evidence | null>(null);
+
+  const activeTest = patient.evaluations[activeTestIdx];
+  const areas = Object.entries(activeTest.areas || {}).map(([k, v]) => ({ key: k, ...(v as any) }));
+  const activeArea = activeAreaKey && activeTest.areas ? activeTest.areas[activeAreaKey] : null;
+
+  useEffect(() => { setActiveAreaKey(null); }, [activeTestIdx]);
+
+  const ActiveAreaIcon = activeArea ? (activeArea.icon || Hexagon) : null;
+
+  return (
+    <motion.div 
+      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+      className="min-h-screen bg-[#0d1117] text-slate-300 font-sans flex flex-col relative overflow-hidden"
+    >
+      {/* HEADER NAV */}
+      <header className="h-20 border-b flex-shrink-0 border-white/5 flex items-center px-4 lg:px-12 relative z-20 bg-[#0d1117]/80 backdrop-blur-md">
+        <button onClick={onBack} className="flex items-center gap-2 text-[#8b949e] hover:text-[#f4ecd8] transition-colors uppercase tracking-widest text-xs">
+          <ArrowLeft size={16} /> <span className="hidden sm:inline">Volver</span>
+        </button>
+        <div className="mx-auto flex flex-row items-center gap-4">
+          <div className={`w-10 h-10 rounded-full flex items-center justify-center border border-white/10 ${patient.avatarStyle} overflow-hidden shadow-[0_0_15px_rgba(255,255,255,0.05)]`}>
+            <div className="w-8 h-8 -ml-1 mr-[-5px]">
+               <AvatarChild gender={patient.gender} />
+            </div>
+          </div>
+          <div className="flex flex-col items-start lg:items-center">
+            <h1 className="text-xl font-serif text-[#f4ecd8] leading-none">{patient.name}</h1>
+            <p className="text-[10px] font-mono text-[#c28b62] tracking-widest hidden sm:block mt-1">{patient.id} • {patient.age}</p>
+          </div>
+        </div>
+        <div className="w-[80px]"></div> {/* Spacer */}
+      </header>
+
+      <main className="flex-1 flex flex-col lg:flex-row relative z-10 w-full overflow-y-auto lg:overflow-hidden lg:h-[calc(100vh-80px)]">
+        
+        {/* LEFT PANEL */}
+        <aside className="w-full lg:w-80 flex-shrink-0 p-6 lg:border-r border-white/5 flex flex-col gap-8 bg-[#0d1117]/50 lg:overflow-y-auto overflow-x-hidden">
+          <div>
+            <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#8b949e] mb-4 border-b border-white/5 pb-2">Módulos Administrados</h3>
+            <div className="space-y-3">
+              {patient.evaluations.map((test, idx) => {
+                const isSelected = activeTestIdx === idx;
+                const TestIcon = test.icon || Hexagon;
+                return (
+                  <button 
+                    key={idx} onClick={() => setActiveTestIdx(idx)}
+                    className={`w-full text-left p-4 rounded-lg border transition-all duration-300 flex flex-col ${
+                      isSelected ? 'bg-[#c28b62]/10 border-[#c28b62]/30 shadow-[0_0_20px_rgba(194,139,98,0.05)]' : 'bg-[#161b22]/50 border-white/5 hover:border-white/10'
+                    }`}
+                  >
+                    <div className="flex items-center gap-4 w-full">
+                      <div className={`p-2 rounded ${isSelected ? 'bg-[#0d1117] text-[#c28b62]' : 'bg-[#0d1117] text-[#8b949e]'}`}>
+                        <TestIcon size={18} />
+                      </div>
+                      <div>
+                        <div className={`text-sm font-serif ${isSelected ? 'text-[#f4ecd8]' : 'text-[#8b949e]'}`}>{test.testName}</div>
+                        <div className="text-[9px] uppercase tracking-wider text-slate-500 mt-1">{Object.keys(test.areas).length} Dimensiones</div>
+                      </div>
+                    </div>
+                    
+                    <AnimatePresence>
+                      {isSelected && test.description && (
+                        <motion.div
+                          initial={{ height: 0, opacity: 0, marginTop: 0 }}
+                          animate={{ height: "auto", opacity: 1, marginTop: 12 }}
+                          exit={{ height: 0, opacity: 0, marginTop: 0 }}
+                          className="overflow-hidden"
+                        >
+                          <div className="text-[10px] text-slate-400 leading-relaxed border-t border-white/5 pt-3">
+                            {test.description}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#8b949e] mb-4 border-b border-white/5 pb-2">Rasgos Clínicos</h3>
+            <div className="space-y-2">
+              {patient.traits.map((trait, i) => (
+                <TraitItem key={i} trait={trait} />
+              ))}
+            </div>
+          </div>
+        </aside>
+
+        {/* CENTER VISUALIZER CANVAS (Responsive Percentages) */}
+        <div className="flex-1 min-h-[400px] lg:h-full relative flex flex-col items-center justify-center border-y lg:border-y-0 lg:border-r border-white/5 bg-[radial-gradient(ellipse_at_center,rgba(22,27,34,0.6)_0%,rgba(13,17,23,1)_100%)] overflow-hidden">
+          <div className={`absolute top-6 lg:top-8 text-center px-4 w-full z-10 pointer-events-none ${activeTest.visualMode === "gestalt" ? "hidden" : ""}`}>
+             <p className="text-[10px] uppercase tracking-[0.3em] text-[#c28b62] mb-1 lg:mb-2 font-mono">Cartografía Diagnóstica</p>
+             <h2 className="text-xl lg:text-2xl font-serif text-[#f4ecd8] tracking-wider drop-shadow-md">{activeTest.testName}</h2>
+          </div>
+
+          <div className="w-full mt-10">
+            {activeTest.visualMode === 'vayer' && <NeuromotorVisualizer patient={patient} activeAreaKey={activeAreaKey} areas={areas} onNodeClick={setActiveAreaKey} />}
+            {activeTest.visualMode === 'gestalt' && <GestaltVisualizer patient={patient} activeAreaKey={activeAreaKey} areas={areas} onNodeClick={setActiveAreaKey} />}
+            {activeTest.visualMode === 'wisc' && <CognitiveNetworkVisualizer patient={patient} activeAreaKey={activeAreaKey} areas={areas} onNodeClick={setActiveAreaKey} />}
+            {activeTest.visualMode === 'conners' && <ExecutiveNoiseVisualizer patient={patient} activeAreaKey={activeAreaKey} areas={areas} onNodeClick={setActiveAreaKey} />}
+            {activeTest.visualMode === 'human_figure' && <ProjectiveInkVisualizer patient={patient} activeAreaKey={activeAreaKey} areas={areas} onNodeClick={setActiveAreaKey} />}
+            {['frostig', 'tepsi'].includes(activeTest.visualMode) && <DefaultVisualizer patient={patient} activeAreaKey={activeAreaKey} areas={areas} onNodeClick={setActiveAreaKey} mode={activeTest.visualMode} />}
+          </div>
+
+          {/* Central Normalized Telemetry (bottom of center) */}
+          <div className={`absolute bottom-6 w-full max-w-sm px-6 ${activeTest.visualMode === "gestalt" ? "hidden" : ""}`}>
+            {activeArea && (
+              <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="backdrop-blur-md bg-[#0d1117]/80 border border-white/5 p-5 rounded-xl shadow-2xl overflow-hidden relative">
+                 <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-[#c28b62]/50 to-transparent"></div>
+                 <h4 className="text-[10px] uppercase tracking-[0.2em] text-[#8b949e] mb-4 text-center font-mono flex items-center justify-center gap-2">
+                   <TargetIcon size={12} className="text-[#c28b62]"/>
+                   Indicadores Normativos
+                 </h4>
+                 <div className="space-y-4">
+                    {activeArea.metrics.map((m: any, i: number) => (
+                      <NormativeMarker key={i} label={m.l} value={m.v} />
+                    ))}
+                 </div>
+              </motion.div>
+            )}
+          </div>
+        </div>
+
+        {/* RIGHT PANEL: Clinical Inspector */}
+        <div className="w-full lg:w-[400px] flex-shrink-0 p-6 lg:p-8 flex flex-col bg-[#0b0e14] border-l border-white/5 z-20 overflow-y-auto">
+          <AnimatePresence mode="wait">
+            {activeArea && activeAreaKey ? (
+              <motion.div 
+                key={activeAreaKey} 
+                initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.3 }}
+                className="flex flex-col flex-1"
+              >
+                <div className="mb-6 relative pb-6 border-b border-white/5">
+                  <div className="absolute -left-6 lg:-left-8 top-0 w-1 h-12 bg-[#c28b62] rounded-r"></div>
+                  <div className="flex items-center gap-3 mb-2">
+                    {ActiveAreaIcon && <ActiveAreaIcon size={20} className="text-[#c28b62]" />}
+                    <h2 className="text-xl lg:text-2xl font-serif text-[#f4ecd8] tracking-wide">{activeArea.label}</h2>
+                  </div>
+                  <p className="text-[13px] text-[#c28b62] font-mono tracking-widest uppercase mt-3">{"{ Hallazgo Principal }"}</p>
+                  <p className="text-sm text-white/90 font-sans mt-2 leading-relaxed">{activeArea.findings.mainFinding}</p>
+                </div>
+
+                <div className="flex-1 space-y-6 pb-10 lg:pb-0">
+                  
+                  <div>
+                    <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#8b949e] mb-2 flex items-center gap-2"><Brain size={12}/> Interpretación Clínica</h3>
+                    <div className="p-4 rounded-lg bg-white/[0.02] border border-white/5">
+                      <p className="text-sm text-[#A0ABC0] font-sans leading-relaxed font-light">
+                        {activeArea.findings.interpretation}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div>
+                    <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#8b949e] mb-2 flex items-center gap-2"><Activity size={12}/> Impacto Funcional</h3>
+                    <p className="text-[13px] text-white/70 font-sans leading-relaxed pl-2 border-l border-white/10">
+                      {activeArea.findings.functionalImpact}
+                    </p>
+                  </div>
+
+                  <div>
+                    <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#8b949e] mb-2 flex items-center gap-2"><Crosshair size={12}/> Conducta Observada</h3>
+                    <p className="text-[13px] text-white/70 font-sans leading-relaxed pl-2 border-l border-white/10">
+                      {activeArea.findings.observedBehavior}
+                    </p>
+                  </div>
+
+                  <div>
+                    <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#8b949e] mb-2 flex items-center gap-2"><Star size={12}/> Recomendación Terapéutica</h3>
+                    <div className="bg-[#c28b62]/10 border border-[#c28b62]/20 p-4 rounded-lg">
+                      <p className="text-[13px] text-[#e2e8f0] font-sans leading-relaxed">
+                        {activeArea.findings.recommendation}
+                      </p>
+                    </div>
+                  </div>
+
+                  {activeArea.evidences && activeArea.evidences.length > 0 && (
+                    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.2 }} className="pt-4 border-t border-white/5">
+                      <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#8b949e] mb-4">Archivo Documental</h3>
+                      <div className="grid grid-cols-2 gap-4">
+                        {activeArea.evidences.map((ev: any, i: number) => (
+                          <button key={i} onClick={() => setEvidence(ev)} className="group relative rounded border border-white/10 overflow-hidden aspect-video bg-[#161b22] hover:border-[#c28b62]/50 transition-colors">
+                            <img src={ev.thumb} alt={ev.title} className="w-full h-full object-cover opacity-40 group-hover:opacity-80 transition-opacity duration-500" />
+                            <div className="absolute inset-0 bg-gradient-to-t from-[#0d1117] via-transparent to-transparent"></div>
+                            <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between">
+                               <span className="text-[9px] font-sans uppercase tracking-widest text-[#f4ecd8] truncate pr-2">{ev.title}</span>
+                               <Maximize2 size={12} className="text-[#c28b62] opacity-0 group-hover:opacity-100 transition-opacity" />
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </motion.div>
+                  )}
+                </div>
+              </motion.div>
+            ) : (
+              <motion.div 
+                key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                className="h-full flex flex-col items-center justify-center text-center opacity-40 min-h-[300px]"
+              >
+                <div className="w-16 h-16 rounded-full border border-white/10 flex items-center justify-center mb-6">
+                   <TargetIcon />
+                </div>
+                <p className="text-sm font-serif text-[#f4ecd8] mb-2 tracking-wide">Telemetría en Espera</p>
+                <p className="text-xs text-[#8b949e] font-sans max-w-[200px] leading-relaxed">Seleccione un nodo en el visor central para desplegar el análisis neurocognitivo.</p>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </main>
+
+      {/* MODAL EVIDENCIA */}
+      <AnimatePresence>
+        {evidence && (
+          <motion.div 
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 lg:p-8 bg-[#0d1117]/90 backdrop-blur-md"
+          >
+            <motion.div 
+              initial={{ scale: 0.95, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.95, y: 20 }}
+              className="bg-[#161b22] border border-white/10 shadow-2xl rounded-xl w-full max-w-5xl h-full max-h-[85vh] flex flex-col overflow-hidden"
+            >
+              <div className="flex justify-between items-center p-4 lg:p-5 border-b border-white/5 bg-[#0d1117]">
+                <div className="flex items-center gap-3 lg:gap-4 overflow-hidden">
+                  <Search size={20} className="text-[#c28b62] flex-shrink-0" />
+                  <div className="truncate">
+                    <h3 className="text-[#f4ecd8] font-serif text-base lg:text-lg truncate">{evidence.title}</h3>
+                    <p className="text-[10px] text-[#8b949e] uppercase tracking-[0.2em] font-mono hidden sm:block">ID: {evidence.id}</p>
+                  </div>
+                </div>
+                <button onClick={() => setEvidence(null)} className="p-2 text-[#8b949e] hover:text-[#f4ecd8] border border-transparent hover:border-white/10 rounded transition-colors bg-[#1a202c]">
+                  <X size={20} />
+                </button>
+              </div>
+              
+              <div className="flex-1 w-full relative overflow-y-auto bg-[#090c10]">
+                 {evidence.pdfUrl && !evidence.content ? (
+                   <iframe src={evidence.pdfUrl} className="w-full h-full border-none bg-white" title={evidence.title} />
+                 ) : evidence.content ? (
+                   <div className="p-6 lg:p-16">
+                     <div className="bg-white text-black p-8 lg:p-12 max-w-3xl lg:max-w-4xl mx-auto shadow-2xl min-h-full font-serif text-sm leading-relaxed" style={{fontFamily: "'Times New Roman', Times, serif"}}>
+                       <h2 className="text-lg lg:text-xl font-bold text-center mb-8 lg:mb-10 pb-4 border-b border-gray-300 whitespace-pre-wrap">{evidence.content.header}</h2>
+                       {evidence.content.sections.map((sec, idx) => (
+                          <div key={idx} className="mb-8">
+                             <h3 className="font-bold text-base mb-3 text-gray-900">{sec.title}</h3>
+                             <p className="whitespace-pre-wrap leading-loose text-gray-800">{sec.text}</p>
+                          </div>
+                       ))}
+                     </div>
+                   </div>
+                 ) : (
+                   <div className="flex items-center justify-center p-8 h-full">
+                     <img src={evidence.thumb} alt={evidence.title} className="max-w-full max-h-full object-contain rounded border border-white/10" />
+                   </div>
+                 )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.div>
+  );
+};
+
+export default function App() {
+  const [activePatient, setActivePatient] = useState<ClinicalProfile | null>(null);
+
+  return (
+    <AnimatePresence mode="wait">
+      {!activePatient ? (
+        <HomeView key="home" onSelectPatient={setActivePatient} />
+      ) : (
+        <ProfileView key="profile" patient={activePatient} onBack={() => setActivePatient(null)} />
+      )}
+    </AnimatePresence>
+  );
+}
+
